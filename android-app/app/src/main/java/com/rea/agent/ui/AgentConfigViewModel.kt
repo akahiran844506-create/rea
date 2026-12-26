@@ -144,6 +144,18 @@ class AgentConfigViewModel(
         }
     }
 
+    fun setThinkingDepth(depth: com.rea.agent.model.ThinkingDepth) {
+        viewModelScope.launch {
+            preferencesRepository.setThinkingDepth(depth)
+        }
+    }
+
+    fun setFallbackEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setFallbackEnabled(enabled)
+        }
+    }
+
     fun setWebSearchEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setWebSearchEnabled(enabled)

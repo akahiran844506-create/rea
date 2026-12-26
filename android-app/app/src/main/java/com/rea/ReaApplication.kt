@@ -8,7 +8,11 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.rea.agent.data.AgentDataStoreFactory
 import com.rea.agent.data.AgentPreferencesRepository
+import com.rea.agent.data.ChatHistoryRepository
 import com.rea.agent.network.ConnectionVerifier
+import com.rea.agent.network.FallbackChatOrchestrator
+import com.rea.agent.network.OkHttpStreamingChatClient
+import com.rea.agent.network.StreamingChatClient
 import com.rea.agent.security.AndroidKeystoreAeadCipher
 import com.rea.agent.security.SecureApiKeyVault
 import com.rea.performance.DeviceMemoryProfileResolver
@@ -29,6 +33,12 @@ class ReaApplication : Application(), ImageLoaderFactory {
             .build()
     }
 
+    val streamingHttpClient: OkHttpClient by lazy {
+        sharedHttpClient.newBuilder()
+            .readTimeout(90, TimeUnit.SECONDS)
+            .build()
+    }
+
     val agentPreferencesRepository: AgentPreferencesRepository by lazy {
         AgentPreferencesRepository(
             AgentDataStoreFactory.createPreferencesStore(this, "agent_preferences.preferences_pb"),
@@ -42,6 +52,12 @@ class ReaApplication : Application(), ImageLoaderFactory {
         )
     }
 
+    val chatHistoryRepository: ChatHistoryRepository by lazy {
+        ChatHistoryRepository(
+            dataStore = AgentDataStoreFactory.createPreferencesStore(this, "agent_chat_history.preferences_pb"),
+        )
+    }
+
     val streamTubePreferencesStore: StreamTubePreferencesStore by lazy {
         StreamTubePreferencesStore(
             AgentDataStoreFactory.createPreferencesStore(this, "streamtube_state.preferences_pb"),
@@ -52,6 +68,17 @@ class ReaApplication : Application(), ImageLoaderFactory {
         ConnectionVerifier(
             httpClient = sharedHttpClient,
             keyVault = apiKeyVault,
+        )
+    }
+
+    val streamingChatClient: StreamingChatClient by lazy {
+        OkHttpStreamingChatClient(streamingHttpClient)
+    }
+
+    val fallbackChatOrchestrator: FallbackChatOrchestrator by lazy {
+        FallbackChatOrchestrator(
+            keyVault = apiKeyVault,
+            streamingClient = streamingChatClient,
         )
     }
 

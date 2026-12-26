@@ -271,6 +271,19 @@ object FreeModelCatalog {
         presets.firstOrNull { it.provider == provider && it.id == modelId }
 }
 
+enum class ThinkingDepth(
+    val label: String,
+    val geminiThinkingLevel: String,
+) {
+    FAST("Fast", "low"),
+    BALANCED("Balanced", "medium");
+
+    companion object {
+        fun fromName(value: String?): ThinkingDepth =
+            entries.firstOrNull { it.name == value } ?: BALANCED
+    }
+}
+
 data class StoredSecretSummary(
     val slot: SecretSlot,
     val maskedHint: String,
@@ -288,6 +301,8 @@ data class AgentPreferences(
     val searchProvider: SearchProvider = SearchProvider.WIKIPEDIA,
     val customSearchUrl: String = "",
     val thinkingEnabled: Boolean = true,
+    val thinkingDepth: ThinkingDepth = ThinkingDepth.BALANCED,
+    val fallbackEnabled: Boolean = true,
     val webSearchEnabled: Boolean = false,
     val voiceAutoSpeakEnabled: Boolean = false,
     val lowRamPreference: LowRamPreference = LowRamPreference.AUTO,

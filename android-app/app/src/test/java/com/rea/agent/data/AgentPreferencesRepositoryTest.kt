@@ -9,6 +9,7 @@ import com.rea.agent.model.AiProvider
 import com.rea.agent.model.ConnectionMode
 import com.rea.agent.model.ProxyPlatform
 import com.rea.agent.model.SearchProvider
+import com.rea.agent.model.ThinkingDepth
 import com.rea.performance.LowRamPreference
 import com.rea.stream.data.SampleVideoCatalog
 import com.rea.stream.data.StreamTubePreferencesStore
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toPath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +52,8 @@ class AgentPreferencesRepositoryTest {
         assertEquals(SearchProvider.WIKIPEDIA, prefs.searchProvider)
         assertEquals(LowRamPreference.AUTO, prefs.lowRamPreference)
         assertTrue(prefs.thinkingEnabled)
+        assertEquals(ThinkingDepth.BALANCED, prefs.thinkingDepth)
+        assertTrue(prefs.fallbackEnabled)
     }
 
     @Test
@@ -67,6 +71,8 @@ class AgentPreferencesRepositoryTest {
         repoOne.setProxyBaseUrl("https://rea-proxy-uc.a.run.app")
         repoOne.setLowRamPreference(LowRamPreference.FORCE_LITE)
         repoOne.setAcknowledgedFreeTierPrivacy(true)
+        repoOne.setThinkingDepth(ThinkingDepth.FAST)
+        repoOne.setFallbackEnabled(false)
 
         val prefs = repoOne.preferences.first()
         assertEquals(ConnectionMode.PROXY, prefs.connectionMode)
@@ -76,6 +82,8 @@ class AgentPreferencesRepositoryTest {
         assertEquals("https://rea-proxy-uc.a.run.app", prefs.proxyBaseUrl)
         assertEquals(LowRamPreference.FORCE_LITE, prefs.lowRamPreference)
         assertTrue(prefs.acknowledgedFreeTierPrivacy)
+        assertEquals(ThinkingDepth.FAST, prefs.thinkingDepth)
+        assertFalse(prefs.fallbackEnabled)
     }
 
     @Test

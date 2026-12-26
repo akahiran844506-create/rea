@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rea.ReaApplication
+import com.rea.agent.ui.AgentChatScreen
+import com.rea.agent.ui.AgentChatViewModel
 import com.rea.agent.ui.AgentConfigScreen
 import com.rea.agent.ui.AgentConfigViewModel
 import com.rea.agent.ui.GrokColors
@@ -105,12 +107,24 @@ private fun StreamTubeApp() {
             )
         },
     )
+    val agentChatViewModel: AgentChatViewModel = viewModel(
+        factory = remember(application) {
+            AgentChatViewModel.Factory(
+                preferencesRepository = application.agentPreferencesRepository,
+                keyVault = application.apiKeyVault,
+                historyRepository = application.chatHistoryRepository,
+                orchestrator = application.fallbackChatOrchestrator,
+                resolveMemoryBudget = application::currentMemoryBudget,
+            )
+        },
+    )
     val agentUiState by agentConfigViewModel.uiState.collectAsStateWithLifecycle()
     val exoBufferConfig = agentUiState.memoryBudget.exoBufferConfig
 
     var appState by remember { mutableStateOf(StreamTubeUiState()) }
     var hasLoadedStreamState by remember { mutableStateOf(false) }
     var activeTabName by rememberSaveable { mutableStateOf(AppTab.HOME.name) }
+    var showAgentSettings by rememberSaveable { mutableStateOf(false) }
     var selectedVideoId by rememberSaveable { mutableStateOf<String?>(null) }
     var isFullscreen by rememberSaveable { mutableStateOf(false) }
     var selectedCategoryName by rememberSaveable { mutableStateOf(VideoCategory.ALL.name) }
@@ -145,6 +159,10 @@ private fun StreamTubeApp() {
         } else {
             selectedVideoId = null
         }
+    }
+
+    BackHandler(enabled = activeVideo == null && activeTab == AppTab.AGENT && showAgentSettings) {
+        showAgentSettings = false
     }
 
     Scaffold(
@@ -314,10 +332,19 @@ private fun StreamTubeApp() {
                     )
                 }
                 AppTab.AGENT -> {
-                    AgentConfigScreen(
-                        viewModel = agentConfigViewModel,
-                        modifier = Modifier.padding(innerPadding),
-                    )
+                    if (showAgentSettings) {
+                        AgentConfigScreen(
+                            viewModel = agentConfigViewModel,
+                            onNavigateBack = { showAgentSettings = false },
+                            modifier = Modifier.padding(innerPadding),
+                        )
+                    } else {
+                        AgentChatScreen(
+                            viewModel = agentChatViewModel,
+                            onOpenSettings = { showAgentSettings = true },
+                            modifier = Modifier.padding(innerPadding),
+                        )
+                    }
                 }
             }
         }

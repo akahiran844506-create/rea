@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -74,6 +75,7 @@ import com.rea.agent.model.ProxyPlatform
 import com.rea.agent.model.SearchProvider
 import com.rea.agent.model.SecretSlot
 import com.rea.agent.model.StoredSecretSummary
+import com.rea.agent.model.ThinkingDepth
 import com.rea.agent.network.ConnectionCheckResult
 import com.rea.agent.network.EndpointValidation
 import com.rea.agent.network.UrlSecurityValidator
@@ -84,6 +86,7 @@ import com.rea.performance.RamTier
 fun AgentConfigScreen(
     viewModel: AgentConfigViewModel,
     modifier: Modifier = Modifier,
+    onNavigateBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = state.preferences
@@ -146,7 +149,10 @@ fun AgentConfigScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            AgentHeaderCard(state = state)
+            AgentHeaderCard(
+                state = state,
+                onNavigateBack = onNavigateBack,
+            )
         }
 
         state.statusBanner?.let { banner ->
@@ -561,10 +567,31 @@ fun AgentConfigScreen(
                     modifier = Modifier.padding(vertical = 10.dp),
                 )
                 PreferenceSwitchRow(
-                    title = "Show Reasoning Steps",
-                    subtitle = "Display collapsible thinking traces on supported models.",
+                    title = "Thinking Progress Summary",
+                    subtitle = "Show concise progress status (private reasoning is never exposed).",
                     checked = prefs.thinkingEnabled,
                     onCheckedChange = viewModel::setThinkingEnabled,
+                )
+                if (prefs.thinkingEnabled) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    ) {
+                        items(ThinkingDepth.entries) { depth ->
+                            FilterChip(
+                                selected = prefs.thinkingDepth == depth,
+                                onClick = { viewModel.setThinkingDepth(depth) },
+                                label = { Text("Thinking: ${depth.label}") },
+                                colors = grokChipColors(),
+                            )
+                        }
+                    }
+                }
+                PreferenceSwitchRow(
+                    title = "Auto Provider Fallback",
+                    subtitle = "Switch automatically to another keyed free provider on 429 or outage.",
+                    checked = prefs.fallbackEnabled,
+                    onCheckedChange = viewModel::setFallbackEnabled,
                 )
                 PreferenceSwitchRow(
                     title = "Enable Web Search by Default",
@@ -607,7 +634,10 @@ fun AgentConfigScreen(
 }
 
 @Composable
-private fun AgentHeaderCard(state: AgentConfigUiState) {
+private fun AgentHeaderCard(
+    state: AgentConfigUiState,
+    onNavigateBack: (() -> Unit)? = null,
+) {
     Surface(
         color = GrokColors.Surface,
         shape = RoundedCornerShape(16.dp),
@@ -620,30 +650,43 @@ private fun AgentHeaderCard(state: AgentConfigUiState) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(GrokColors.SurfaceElevated),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = GrokColors.TextPrimary,
-                            modifier = Modifier.size(18.dp),
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (onNavigateBack != null) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back to chat",
+                                tint = GrokColors.TextPrimary,
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(GrokColors.SurfaceElevated),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = GrokColors.TextPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "REA AI Agent",
+                            text = "Model & API Setup",
                             style = MaterialTheme.typography.titleLarge,
                             color = GrokColors.TextPrimary,
                         )
                         Text(
-                            text = "Phase 1 · Keystore & Free-First Setup",
+                            text = "Free-First BYOK · Keystore Vault",
                             style = MaterialTheme.typography.labelMedium,
                             color = GrokColors.TextSecondary,
                         )

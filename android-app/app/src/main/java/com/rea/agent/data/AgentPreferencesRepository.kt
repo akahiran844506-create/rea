@@ -14,6 +14,7 @@ import com.rea.agent.model.AiProvider
 import com.rea.agent.model.ConnectionMode
 import com.rea.agent.model.ProxyPlatform
 import com.rea.agent.model.SearchProvider
+import com.rea.agent.model.ThinkingDepth
 import com.rea.performance.LowRamPreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +72,8 @@ class AgentPreferencesRepository(
             searchProvider = searchProvider,
             customSearchUrl = prefs[KEY_CUSTOM_SEARCH_URL].orEmpty(),
             thinkingEnabled = prefs[KEY_THINKING_ENABLED] ?: true,
+            thinkingDepth = ThinkingDepth.fromName(prefs[KEY_THINKING_DEPTH]),
+            fallbackEnabled = prefs[KEY_FALLBACK_ENABLED] ?: true,
             webSearchEnabled = prefs[KEY_WEB_SEARCH_ENABLED] ?: false,
             voiceAutoSpeakEnabled = prefs[KEY_VOICE_AUTO_SPEAK_ENABLED] ?: false,
             lowRamPreference = lowRamPref,
@@ -121,6 +124,14 @@ class AgentPreferencesRepository(
         dataStore.edit { it[KEY_THINKING_ENABLED] = enabled }
     }
 
+    suspend fun setThinkingDepth(depth: ThinkingDepth) {
+        dataStore.edit { it[KEY_THINKING_DEPTH] = depth.name }
+    }
+
+    suspend fun setFallbackEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_FALLBACK_ENABLED] = enabled }
+    }
+
     suspend fun setWebSearchEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_WEB_SEARCH_ENABLED] = enabled }
     }
@@ -152,6 +163,8 @@ class AgentPreferencesRepository(
         private val KEY_SEARCH_PROVIDER = stringPreferencesKey("search_provider")
         private val KEY_CUSTOM_SEARCH_URL = stringPreferencesKey("custom_search_url")
         private val KEY_THINKING_ENABLED = booleanPreferencesKey("thinking_enabled")
+        private val KEY_THINKING_DEPTH = stringPreferencesKey("thinking_depth")
+        private val KEY_FALLBACK_ENABLED = booleanPreferencesKey("fallback_enabled")
         private val KEY_WEB_SEARCH_ENABLED = booleanPreferencesKey("web_search_enabled")
         private val KEY_VOICE_AUTO_SPEAK_ENABLED = booleanPreferencesKey("voice_auto_speak_enabled")
         private val KEY_LOW_RAM_PREFERENCE = stringPreferencesKey("low_ram_preference")
