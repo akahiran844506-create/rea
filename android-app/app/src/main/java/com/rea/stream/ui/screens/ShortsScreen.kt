@@ -63,10 +63,13 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.rea.performance.DeviceMemoryProfileResolver
+import com.rea.performance.ExoBufferConfig
 import com.rea.stream.model.VideoItem
 import com.rea.stream.ui.components.ChannelAvatar
 import com.rea.stream.ui.theme.StreamRed
@@ -81,6 +84,7 @@ fun ShortsScreen(
     onToggleLike: (String) -> Unit,
     onToggleSubscribe: (String) -> Unit,
     onSaveToPlaylist: (VideoItem) -> Unit,
+    exoBufferConfig: ExoBufferConfig = DeviceMemoryProfileResolver.resolve(0L, false).exoBufferConfig,
     modifier: Modifier = Modifier,
 ) {
     if (shorts.isEmpty()) {
@@ -126,6 +130,7 @@ fun ShortsScreen(
                 onToggleLike = { onToggleLike(shortVideo.id) },
                 onToggleSubscribe = { onToggleSubscribe(shortVideo.channelId) },
                 onSaveToPlaylist = { onSaveToPlaylist(shortVideo) },
+                exoBufferConfig = exoBufferConfig,
             )
         }
 
@@ -159,6 +164,7 @@ private fun ShortVideoPage(
     onToggleLike: () -> Unit,
     onToggleSubscribe: () -> Unit,
     onSaveToPlaylist: () -> Unit,
+    exoBufferConfig: ExoBufferConfig,
 ) {
     val context = LocalContext.current
     var userPaused by remember(video.id) { mutableStateOf(false) }
@@ -186,10 +192,23 @@ private fun ShortVideoPage(
         )
 
         if (isActive) {
-            val exoPlayer = remember(context, video.id) {
-                ExoPlayer.Builder(context).build().apply {
-                    repeatMode = Player.REPEAT_MODE_ONE
-                }
+            val exoPlayer = remember(context, video.id, exoBufferConfig) {
+                val loadControl = DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        exoBufferConfig.minBufferMs,
+                        exoBufferConfig.maxBufferMs,
+                        exoBufferConfig.bufferForPlaybackMs,
+                        exoBufferConfig.bufferForPlaybackAfterRebufferMs,
+                    )
+                    .setTargetBufferBytes(exoBufferConfig.targetBufferBytes)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build()
+                ExoPlayer.Builder(context)
+                    .setLoadControl(loadControl)
+                    .build()
+                    .apply {
+                        repeatMode = Player.REPEAT_MODE_ONE
+                    }
             }
 
             DisposableEffect(exoPlayer) {

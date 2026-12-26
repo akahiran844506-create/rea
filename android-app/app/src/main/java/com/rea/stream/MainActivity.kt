@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Whatshot
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -27,6 +29,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +38,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.rea.ReaApplication
+import com.rea.agent.ui.AgentConfigScreen
+import com.rea.agent.ui.AgentConfigViewModel
+import com.rea.agent.ui.GrokColors
 import com.rea.stream.data.SampleVideoCatalog
 import com.rea.stream.model.VideoCategory
 import com.rea.stream.model.VideoItem
@@ -62,6 +74,7 @@ private enum class AppTab(
     SHORTS("Shorts", Icons.Rounded.Whatshot, Icons.Outlined.Whatshot),
     SUBSCRIPTIONS("Subscriptions", Icons.Rounded.Subscriptions, Icons.Outlined.Subscriptions),
     LIBRARY("Library", Icons.Rounded.VideoLibrary, Icons.Outlined.VideoLibrary),
+    AGENT("Agent", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
 }
 
 class MainActivity : ComponentActivity() {
@@ -81,7 +94,22 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun StreamTubeApp() {
+    val application = LocalContext.current.applicationContext as ReaApplication
+    val agentConfigViewModel: AgentConfigViewModel = viewModel(
+        factory = remember(application) {
+            AgentConfigViewModel.Factory(
+                preferencesRepository = application.agentPreferencesRepository,
+                keyVault = application.apiKeyVault,
+                connectionVerifier = application.connectionVerifier,
+                resolveMemoryBudget = application::currentMemoryBudget,
+            )
+        },
+    )
+    val agentUiState by agentConfigViewModel.uiState.collectAsStateWithLifecycle()
+    val exoBufferConfig = agentUiState.memoryBudget.exoBufferConfig
+
     var appState by remember { mutableStateOf(StreamTubeUiState()) }
+    var hasLoadedStreamState by remember { mutableStateOf(false) }
     var activeTabName by rememberSaveable { mutableStateOf(AppTab.HOME.name) }
     var selectedVideoId by rememberSaveable { mutableStateOf<String?>(null) }
     var isFullscreen by rememberSaveable { mutableStateOf(false) }
@@ -90,7 +118,18 @@ private fun StreamTubeApp() {
     var selectedSubChannelId by rememberSaveable { mutableStateOf<String?>(null) }
     var playlistTargetVideoId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val activeTab = AppTab.valueOf(activeTabName)
+    LaunchedEffect(application) {
+        appState = application.streamTubePreferencesStore.loadState(appState)
+        hasLoadedStreamState = true
+    }
+
+    LaunchedEffect(appState, hasLoadedStreamState) {
+        if (hasLoadedStreamState) {
+            application.streamTubePreferencesStore.saveState(appState)
+        }
+    }
+
+    val activeTab = AppTab.entries.firstOrNull { it.name == activeTabName } ?: AppTab.HOME
     val selectedCategory = VideoCategory.valueOf(selectedCategoryName)
     val activeVideo = selectedVideoId?.let { appState.findVideoById(it) }
 
@@ -110,12 +149,24 @@ private fun StreamTubeApp() {
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = StreamBackground,
+        containerColor = if (activeTab == AppTab.AGENT && activeVideo == null) {
+            GrokColors.Background
+        } else {
+            StreamBackground
+        },
         bottomBar = {
             if (activeVideo == null) {
                 Column {
-                    HorizontalDivider(color = StreamOutline)
-                    NavigationBar(containerColor = StreamSurface) {
+                    HorizontalDivider(
+                        color = if (activeTab == AppTab.AGENT) GrokColors.Border else StreamOutline,
+                    )
+                    NavigationBar(
+                        containerColor = if (activeTab == AppTab.AGENT) {
+                            GrokColors.Surface
+                        } else {
+                            StreamSurface
+                        },
+                    ) {
                         AppTab.entries.forEach { tab ->
                             val isSelected = activeTab == tab
                             NavigationBarItem(
@@ -127,7 +178,15 @@ private fun StreamTubeApp() {
                                         contentDescription = tab.label,
                                     )
                                 },
-                                label = { Text(tab.label, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = StreamTextPrimary,
                                     selectedTextColor = StreamTextPrimary,
@@ -166,6 +225,7 @@ private fun StreamTubeApp() {
                     selectedVideoId = null
                 },
                 onSelectVideo = openVideo,
+                exoBufferConfig = exoBufferConfig,
                 modifier = if (isFullscreen) Modifier.fillMaxSize() else Modifier.padding(innerPadding),
             )
         } else {
@@ -206,6 +266,7 @@ private fun StreamTubeApp() {
                             appState = StreamTubeStateReducer.toggleSubscription(appState, channelId)
                         },
                         onSaveToPlaylist = { playlistTargetVideoId = it.id },
+                        exoBufferConfig = exoBufferConfig,
                         modifier = Modifier.padding(innerPadding),
                     )
                 }
@@ -249,6 +310,12 @@ private fun StreamTubeApp() {
                                 videoId,
                             )
                         },
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+                AppTab.AGENT -> {
+                    AgentConfigScreen(
+                        viewModel = agentConfigViewModel,
                         modifier = Modifier.padding(innerPadding),
                     )
                 }

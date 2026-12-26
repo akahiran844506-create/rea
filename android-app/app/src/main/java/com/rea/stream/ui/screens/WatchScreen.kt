@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.rea.performance.DeviceMemoryProfileResolver
+import com.rea.performance.ExoBufferConfig
 import com.rea.stream.model.VideoItem
 import com.rea.stream.ui.components.ChannelAvatar
 import com.rea.stream.ui.components.CompactVideoRow
@@ -82,6 +84,7 @@ fun WatchScreen(
     onProgressObserved: (Float) -> Unit,
     onBack: () -> Unit,
     onSelectVideo: (VideoItem) -> Unit,
+    exoBufferConfig: ExoBufferConfig = DeviceMemoryProfileResolver.resolve(0L, false).exoBufferConfig,
     modifier: Modifier = Modifier,
 ) {
     var playbackSpeed by remember { mutableStateOf(1.0f) }
@@ -130,6 +133,7 @@ fun WatchScreen(
                 isFullscreen = isFullscreen,
                 onToggleFullscreen = onToggleFullscreen,
                 onProgressObserved = onProgressObserved,
+                exoBufferConfig = exoBufferConfig,
                 modifier = Modifier.fillMaxSize(),
             )
             IconButton(

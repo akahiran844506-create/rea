@@ -41,9 +41,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.rea.performance.DeviceMemoryProfileResolver
+import com.rea.performance.ExoBufferConfig
 import kotlinx.coroutines.delay
 
 @OptIn(UnstableApi::class)
@@ -54,6 +57,7 @@ fun Media3VideoPlayer(
     isFullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
     onProgressObserved: (Float) -> Unit = {},
+    exoBufferConfig: ExoBufferConfig = DeviceMemoryProfileResolver.resolve(0L, false).exoBufferConfig,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -63,8 +67,20 @@ fun Media3VideoPlayer(
     val latestOnToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
     val latestOnProgress by rememberUpdatedState(onProgressObserved)
 
-    val exoPlayer = remember(context) {
-        ExoPlayer.Builder(context).build()
+    val exoPlayer = remember(context, exoBufferConfig) {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                exoBufferConfig.minBufferMs,
+                exoBufferConfig.maxBufferMs,
+                exoBufferConfig.bufferForPlaybackMs,
+                exoBufferConfig.bufferForPlaybackAfterRebufferMs,
+            )
+            .setTargetBufferBytes(exoBufferConfig.targetBufferBytes)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+        ExoPlayer.Builder(context)
+            .setLoadControl(loadControl)
+            .build()
     }
 
     DisposableEffect(exoPlayer) {
