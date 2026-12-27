@@ -1,0 +1,10 @@
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keepattributes *Annotation*
+-keep class com.xfire.game.settings.** { *; }
+-keep class com.xfire.game.progression.** { *; }
+-keep class com.xfire.game.network.** { *; }
+-keep class com.xfire.game.auth.** { *; }
+-keep class com.xfire.game.inventory.** { *; }
+-keep class com.xfire.game.security.** { *; }
+-dontwarn okio.**
+-dontwarn javax.annotation.**
