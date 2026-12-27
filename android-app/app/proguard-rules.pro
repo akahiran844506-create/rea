@@ -1,6 +1,7 @@
 -keepattributes Signature,InnerClasses,EnclosingMethod
 -keepattributes *Annotation*
 -keep class com.rea.agent.data.** { *; }
+-keep class com.rea.agent.model.** { *; }
 -keep class com.rea.stream.model.** { *; }
 -dontwarn okio.**
 -dontwarn javax.annotation.**

@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import com.rea.agent.ui.AgentChatViewModel
 import com.rea.agent.ui.AgentConfigScreen
 import com.rea.agent.ui.AgentConfigViewModel
 import com.rea.agent.ui.GrokColors
+import com.rea.agent.voice.AndroidVoiceController
 import com.rea.stream.data.SampleVideoCatalog
 import com.rea.stream.model.VideoCategory
 import com.rea.stream.model.VideoItem
@@ -66,6 +68,7 @@ import com.rea.stream.ui.theme.StreamSurface
 import com.rea.stream.ui.theme.StreamTextPrimary
 import com.rea.stream.ui.theme.StreamTextSecondary
 import com.rea.stream.ui.theme.StreamTubeTheme
+import kotlinx.coroutines.launch
 
 private enum class AppTab(
     val label: String,
@@ -97,6 +100,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun StreamTubeApp() {
     val application = LocalContext.current.applicationContext as ReaApplication
+    val coroutineScope = rememberCoroutineScope()
     val agentConfigViewModel: AgentConfigViewModel = viewModel(
         factory = remember(application) {
             AgentConfigViewModel.Factory(
@@ -113,16 +117,16 @@ private fun StreamTubeApp() {
                 preferencesRepository = application.agentPreferencesRepository,
                 keyVault = application.apiKeyVault,
                 historyRepository = application.chatHistoryRepository,
-                orchestrator = application.fallbackChatOrchestrator,
+                turnRunner = application.agentTurnRunner,
+                voiceEngine = AndroidVoiceController(application),
                 resolveMemoryBudget = application::currentMemoryBudget,
             )
         },
     )
     val agentUiState by agentConfigViewModel.uiState.collectAsStateWithLifecycle()
     val exoBufferConfig = agentUiState.memoryBudget.exoBufferConfig
+    val appState by application.streamTubeRepository.state.collectAsStateWithLifecycle()
 
-    var appState by remember { mutableStateOf(StreamTubeUiState()) }
-    var hasLoadedStreamState by remember { mutableStateOf(false) }
     var activeTabName by rememberSaveable { mutableStateOf(AppTab.HOME.name) }
     var showAgentSettings by rememberSaveable { mutableStateOf(false) }
     var selectedVideoId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -133,13 +137,12 @@ private fun StreamTubeApp() {
     var playlistTargetVideoId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(application) {
-        appState = application.streamTubePreferencesStore.loadState(appState)
-        hasLoadedStreamState = true
+        application.streamTubeRepository.ensureLoaded()
     }
 
-    LaunchedEffect(appState, hasLoadedStreamState) {
-        if (hasLoadedStreamState) {
-            application.streamTubePreferencesStore.saveState(appState)
+    val mutateStreamState: ((StreamTubeUiState) -> StreamTubeUiState) -> Unit = { transform ->
+        coroutineScope.launch {
+            application.streamTubeRepository.update(transform)
         }
     }
 
@@ -148,7 +151,7 @@ private fun StreamTubeApp() {
     val activeVideo = selectedVideoId?.let { appState.findVideoById(it) }
 
     val openVideo: (VideoItem) -> Unit = { video ->
-        appState = StreamTubeStateReducer.recordWatch(appState, video.id, progressFraction = 0.1f)
+        mutateStreamState { StreamTubeStateReducer.recordWatch(it, video.id, progressFraction = 0.1f) }
         selectedVideoId = video.id
         isFullscreen = false
     }
@@ -229,14 +232,14 @@ private fun StreamTubeApp() {
                 isFullscreen = isFullscreen,
                 onToggleFullscreen = { isFullscreen = !isFullscreen },
                 onToggleLike = {
-                    appState = StreamTubeStateReducer.toggleLike(appState, activeVideo.id)
+                    mutateStreamState { StreamTubeStateReducer.toggleLike(it, activeVideo.id) }
                 },
                 onToggleSubscribe = {
-                    appState = StreamTubeStateReducer.toggleSubscription(appState, activeVideo.channelId)
+                    mutateStreamState { StreamTubeStateReducer.toggleSubscription(it, activeVideo.channelId) }
                 },
                 onSaveToPlaylist = { playlistTargetVideoId = activeVideo.id },
                 onProgressObserved = { fraction ->
-                    appState = StreamTubeStateReducer.recordWatch(appState, activeVideo.id, fraction)
+                    mutateStreamState { StreamTubeStateReducer.recordWatch(it, activeVideo.id, fraction) }
                 },
                 onBack = {
                     isFullscreen = false
@@ -271,17 +274,19 @@ private fun StreamTubeApp() {
                         likedVideoIds = appState.likedVideoIds,
                         subscribedChannelIds = appState.subscribedChannelIds,
                         onShortActive = { shortVideo ->
-                            appState = StreamTubeStateReducer.recordWatch(
-                                appState,
-                                shortVideo.id,
-                                progressFraction = 0.5f,
-                            )
+                            mutateStreamState {
+                                StreamTubeStateReducer.recordWatch(
+                                    it,
+                                    shortVideo.id,
+                                    progressFraction = 0.5f,
+                                )
+                            }
                         },
                         onToggleLike = { id ->
-                            appState = StreamTubeStateReducer.toggleLike(appState, id)
+                            mutateStreamState { StreamTubeStateReducer.toggleLike(it, id) }
                         },
                         onToggleSubscribe = { channelId ->
-                            appState = StreamTubeStateReducer.toggleSubscription(appState, channelId)
+                            mutateStreamState { StreamTubeStateReducer.toggleSubscription(it, channelId) }
                         },
                         onSaveToPlaylist = { playlistTargetVideoId = it.id },
                         exoBufferConfig = exoBufferConfig,
@@ -301,7 +306,7 @@ private fun StreamTubeApp() {
                         feedVideos = appState.subscriptionFeedVideos(effectiveChannelId),
                         onSelectChannelFilter = { selectedSubChannelId = it },
                         onToggleSubscription = { channelId ->
-                            appState = StreamTubeStateReducer.toggleSubscription(appState, channelId)
+                            mutateStreamState { StreamTubeStateReducer.toggleSubscription(it, channelId) }
                         },
                         onVideoSelected = openVideo,
                         onSaveToPlaylist = { playlistTargetVideoId = it.id },
@@ -316,17 +321,19 @@ private fun StreamTubeApp() {
                         resolvePlaylistVideos = { playlist -> appState.playlistVideos(playlist) },
                         onVideoSelected = openVideo,
                         onClearHistory = {
-                            appState = StreamTubeStateReducer.clearHistory(appState)
+                            mutateStreamState { StreamTubeStateReducer.clearHistory(it) }
                         },
                         onCreatePlaylist = { title ->
-                            appState = StreamTubeStateReducer.createPlaylist(appState, title)
+                            mutateStreamState { StreamTubeStateReducer.createPlaylist(it, title) }
                         },
                         onRemoveFromPlaylist = { playlistId, videoId ->
-                            appState = StreamTubeStateReducer.toggleVideoInPlaylist(
-                                appState,
-                                playlistId,
-                                videoId,
-                            )
+                            mutateStreamState {
+                                StreamTubeStateReducer.toggleVideoInPlaylist(
+                                    it,
+                                    playlistId,
+                                    videoId,
+                                )
+                            }
                         },
                         modifier = Modifier.padding(innerPadding),
                     )
@@ -356,18 +363,22 @@ private fun StreamTubeApp() {
             video = targetVideo,
             playlists = appState.playlists,
             onTogglePlaylist = { playlistId ->
-                appState = StreamTubeStateReducer.toggleVideoInPlaylist(
-                    appState,
-                    playlistId,
-                    targetVideo.id,
-                )
+                mutateStreamState {
+                    StreamTubeStateReducer.toggleVideoInPlaylist(
+                        it,
+                        playlistId,
+                        targetVideo.id,
+                    )
+                }
             },
             onCreatePlaylist = { title ->
-                appState = StreamTubeStateReducer.createPlaylist(
-                    appState,
-                    title,
-                    initialVideoId = targetVideo.id,
-                )
+                mutateStreamState {
+                    StreamTubeStateReducer.createPlaylist(
+                        it,
+                        title,
+                        initialVideoId = targetVideo.id,
+                    )
+                }
             },
             onDismiss = { playlistTargetVideoId = null },
         )

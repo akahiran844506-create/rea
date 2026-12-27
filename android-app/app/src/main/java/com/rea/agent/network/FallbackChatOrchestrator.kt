@@ -8,6 +8,7 @@ import com.rea.agent.model.SecretSlot
 import com.rea.agent.model.ThinkingStage
 import com.rea.agent.security.SecretReadResult
 import com.rea.agent.security.SecureApiKeyVault
+import com.rea.agent.tools.ToolCallInvocation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -29,6 +30,15 @@ sealed interface OrchestratorEvent {
     ) : OrchestratorEvent
 
     data class TextDelta(val chunk: String) : OrchestratorEvent
+
+    data class ToolCallsRequested(
+        val providerId: String,
+        val providerLabel: String,
+        val modelId: String,
+        val usedFallback: Boolean,
+        val calls: List<ToolCallInvocation>,
+        val assistantText: String,
+    ) : OrchestratorEvent
 
     data class Completed(
         val providerId: String,
@@ -52,6 +62,7 @@ class FallbackChatOrchestrator(
         preferences: AgentPreferences,
         messages: List<ChatMessage>,
         maxContextMessages: Int,
+        turnContext: AgentTurnContext = AgentTurnContext(),
     ): Flow<OrchestratorEvent> = flow {
         val candidates = resolveCandidateTargets(preferences)
         if (candidates.isEmpty()) {
@@ -98,6 +109,7 @@ class FallbackChatOrchestrator(
                     messages = messages,
                     preferences = preferences,
                     maxContextMessages = maxContextMessages,
+                    turnContext = turnContext,
                 ).collect { event ->
                     when (event) {
                         is StreamEvent.Started -> Unit
@@ -105,6 +117,19 @@ class FallbackChatOrchestrator(
                             emit(OrchestratorEvent.ThinkingActivity(event.stage))
                         is StreamEvent.TextDelta ->
                             emit(OrchestratorEvent.TextDelta(event.chunk))
+                        is StreamEvent.ToolCallsRequested -> {
+                            attemptSucceeded = true
+                            emit(
+                                OrchestratorEvent.ToolCallsRequested(
+                                    providerId = target.providerId,
+                                    providerLabel = targetLabel,
+                                    modelId = target.modelId,
+                                    usedFallback = isFallback,
+                                    calls = event.calls,
+                                    assistantText = event.assistantText,
+                                ),
+                            )
+                        }
                         is StreamEvent.Completed -> {
                             attemptSucceeded = true
                             emit(

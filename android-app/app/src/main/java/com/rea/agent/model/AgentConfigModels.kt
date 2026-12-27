@@ -304,6 +304,7 @@ data class AgentPreferences(
     val thinkingDepth: ThinkingDepth = ThinkingDepth.BALANCED,
     val fallbackEnabled: Boolean = true,
     val webSearchEnabled: Boolean = false,
+    val toolsEnabled: Boolean = true,
     val voiceAutoSpeakEnabled: Boolean = false,
     val lowRamPreference: LowRamPreference = LowRamPreference.AUTO,
     val acknowledgedFreeTierPrivacy: Boolean = false,

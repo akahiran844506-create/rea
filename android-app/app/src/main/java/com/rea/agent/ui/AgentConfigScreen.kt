@@ -379,8 +379,8 @@ fun AgentConfigScreen(
         } else {
             item {
                 GrokSectionCard(
-                    title = "Phase 5 Proxy Endpoint",
-                    subtitle = "Deploy your own Cloudflare Worker or Cloud Run proxy so upstream LLM keys never ship in the APK.",
+                    title = "Cloudflare Worker & HTTPS Proxy",
+                    subtitle = "Self-host the template under android-app/cloudflare-worker/ so upstream LLM keys stay in Worker secrets and never ship in the APK.",
                 ) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(ProxyPlatform.entries) { platform ->
@@ -398,6 +398,33 @@ fun AgentConfigScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = GrokColors.TextSecondary,
                     )
+                    if (prefs.proxyPlatform == ProxyPlatform.CLOUDFLARE_WORKER) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            color = GrokColors.Background,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, GrokColors.Border),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = "Worker Secrets Required (android-app/cloudflare-worker):",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = GrokColors.TextPrimary,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "npx wrangler secret put REA_CLIENT_TOKEN\n" +
+                                        "npx wrangler secret put GEMINI_API_KEY\n" +
+                                        "npx wrangler secret put GROQ_API_KEY\n" +
+                                        "npx wrangler secret put OPENROUTER_API_KEY",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = GrokColors.TextSecondary,
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     val proxyValidation = if (proxyUrlDraft.isBlank()) {
                         null
@@ -425,14 +452,14 @@ fun AgentConfigScreen(
 
             item {
                 SecretVaultCard(
-                    title = "Proxy Client Token (Optional)",
-                    subtitle = "App-level bearer token for your proxy; stored encrypted in Android Keystore.",
+                    title = "Proxy Client Token (Keystore)",
+                    subtitle = "Matches REA_CLIENT_TOKEN in your Cloudflare Worker; stored AES-256-GCM encrypted in Android Keystore.",
                     summary = storedMainSecret,
                     draftValue = keyDraft,
                     onDraftChange = { keyDraft = it },
                     revealValue = revealKey,
                     onToggleReveal = { revealKey = !revealKey },
-                    placeholder = "Optional proxy bearer token",
+                    placeholder = "Enter proxy bearer token",
                     onSave = {
                         viewModel.saveSecret(SecretSlot.PROXY_CLIENT_TOKEN, keyDraft)
                         keyDraft = ""
@@ -453,8 +480,8 @@ fun AgentConfigScreen(
 
         item {
             GrokSectionCard(
-                title = "Free-Tier Web Search (Phase 4 Prep)",
-                subtitle = "Gemini Free Tier excludes built-in search grounding; REA uses independent free search sources.",
+                title = "Free-Tier Web Search",
+                subtitle = "REA retrieves live web citations via your selected free provider without paid search add-ons.",
             ) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(SearchProvider.entries) { search ->
@@ -595,9 +622,15 @@ fun AgentConfigScreen(
                 )
                 PreferenceSwitchRow(
                     title = "Enable Web Search by Default",
-                    subtitle = "Allow read-only search citations in agent turns.",
+                    subtitle = "Allow live read-only web citations in agent turns.",
                     checked = prefs.webSearchEnabled,
                     onCheckedChange = viewModel::setWebSearchEnabled,
+                )
+                PreferenceSwitchRow(
+                    title = "Enable Agent Action Tools",
+                    subtitle = "Let REA propose web lookups, catalog queries, and approved playlist edits.",
+                    checked = prefs.toolsEnabled,
+                    onCheckedChange = viewModel::setToolsEnabled,
                 )
                 PreferenceSwitchRow(
                     title = "Auto-Speak Responses",

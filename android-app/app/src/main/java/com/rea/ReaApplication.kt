@@ -13,12 +13,17 @@ import com.rea.agent.network.ConnectionVerifier
 import com.rea.agent.network.FallbackChatOrchestrator
 import com.rea.agent.network.OkHttpStreamingChatClient
 import com.rea.agent.network.StreamingChatClient
+import com.rea.agent.search.HttpWebSearchClient
+import com.rea.agent.search.WebSearchGateway
 import com.rea.agent.security.AndroidKeystoreAeadCipher
 import com.rea.agent.security.SecureApiKeyVault
+import com.rea.agent.tools.AgentToolExecutor
+import com.rea.agent.tools.AgentTurnRunner
 import com.rea.performance.DeviceMemoryProfileResolver
 import com.rea.performance.LowRamPreference
 import com.rea.performance.MemoryBudget
 import com.rea.stream.data.StreamTubePreferencesStore
+import com.rea.stream.data.StreamTubeRepository
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
@@ -64,8 +69,19 @@ class ReaApplication : Application(), ImageLoaderFactory {
         )
     }
 
+    val streamTubeRepository: StreamTubeRepository by lazy {
+        StreamTubeRepository(streamTubePreferencesStore)
+    }
+
     val connectionVerifier: ConnectionVerifier by lazy {
         ConnectionVerifier(
+            httpClient = sharedHttpClient,
+            keyVault = apiKeyVault,
+        )
+    }
+
+    val webSearchClient: WebSearchGateway by lazy {
+        HttpWebSearchClient(
             httpClient = sharedHttpClient,
             keyVault = apiKeyVault,
         )
@@ -79,6 +95,22 @@ class ReaApplication : Application(), ImageLoaderFactory {
         FallbackChatOrchestrator(
             keyVault = apiKeyVault,
             streamingClient = streamingChatClient,
+        )
+    }
+
+    val agentToolExecutor: AgentToolExecutor by lazy {
+        AgentToolExecutor(
+            webSearchGateway = webSearchClient,
+            streamTubeRepository = streamTubeRepository,
+            resolveMemoryBudget = ::currentMemoryBudget,
+        )
+    }
+
+    val agentTurnRunner: AgentTurnRunner by lazy {
+        AgentTurnRunner(
+            orchestrator = fallbackChatOrchestrator,
+            webSearchGateway = webSearchClient,
+            toolExecutor = agentToolExecutor,
         )
     }
 

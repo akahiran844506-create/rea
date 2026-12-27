@@ -162,6 +162,12 @@ class AgentConfigViewModel(
         }
     }
 
+    fun setToolsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setToolsEnabled(enabled)
+        }
+    }
+
     fun setVoiceAutoSpeakEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setVoiceAutoSpeakEnabled(enabled)

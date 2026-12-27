@@ -119,5 +119,14 @@ class ChatHistoryRepositoryTest {
 
         dataStore.edit { it[stringPreferencesKey("chat_history_v1")] = "{corrupted_json" }
         assertTrue(repo.sessions.first().isEmpty())
+
+        val legacyJson = """
+            {"sessions":[{"id":"legacy-1","title":"Old Phase 2","createdAtEpochMs":1,"updatedAtEpochMs":2,"messages":[{"id":"m1","role":"ASSISTANT","content":"Legacy reply","createdAtEpochMs":2}]}]}
+        """.trimIndent()
+        dataStore.edit { it[stringPreferencesKey("chat_history_v1")] = legacyJson }
+        val loadedLegacy = repo.loadSession("legacy-1")!!
+        assertTrue(loadedLegacy.messages[0].attachments.isEmpty())
+        assertTrue(loadedLegacy.messages[0].citations.isEmpty())
+        assertTrue(loadedLegacy.messages[0].toolExecutions.isEmpty())
     }
 }

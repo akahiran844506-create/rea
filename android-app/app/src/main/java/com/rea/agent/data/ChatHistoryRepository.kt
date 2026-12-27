@@ -135,11 +135,35 @@ class ChatHistoryRepository(
     private fun decodeEnvelope(raw: String?): PersistedChatHistoryEnvelope {
         if (raw.isNullOrBlank()) return PersistedChatHistoryEnvelope()
         return try {
-            gson.fromJson(raw, PersistedChatHistoryEnvelope::class.java)
-                ?: PersistedChatHistoryEnvelope()
+            val parsed = gson.fromJson(raw, PersistedChatHistoryEnvelope::class.java)
+                ?: return PersistedChatHistoryEnvelope()
+            PersistedChatHistoryEnvelope(
+                sessions = parsed.sessions.map { session ->
+                    session.copy(
+                        messages = session.messages.map { normalizeMessage(it) },
+                    )
+                },
+            )
         } catch (_: Exception) {
             PersistedChatHistoryEnvelope()
         }
+    }
+
+    @Suppress("SENSELESS_COMPARISON", "USELESS_ELVIS")
+    private fun normalizeMessage(msg: ChatMessage): ChatMessage {
+        val attachments = msg.attachments ?: emptyList()
+        val citations = msg.citations ?: emptyList()
+        val toolExecutions = msg.toolExecutions ?: emptyList()
+        val summary = msg.thinkingSummary?.let { s ->
+            s.copy(notes = s.notes ?: emptyList())
+        }
+        return msg.copy(
+            content = msg.content ?: "",
+            attachments = attachments,
+            citations = citations,
+            toolExecutions = toolExecutions,
+            thinkingSummary = summary,
+        )
     }
 
     private fun deriveTitle(messages: List<ChatMessage>): String {

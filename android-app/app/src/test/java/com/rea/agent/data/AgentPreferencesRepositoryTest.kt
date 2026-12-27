@@ -54,6 +54,7 @@ class AgentPreferencesRepositoryTest {
         assertTrue(prefs.thinkingEnabled)
         assertEquals(ThinkingDepth.BALANCED, prefs.thinkingDepth)
         assertTrue(prefs.fallbackEnabled)
+        assertTrue(prefs.toolsEnabled)
     }
 
     @Test
@@ -73,6 +74,7 @@ class AgentPreferencesRepositoryTest {
         repoOne.setAcknowledgedFreeTierPrivacy(true)
         repoOne.setThinkingDepth(ThinkingDepth.FAST)
         repoOne.setFallbackEnabled(false)
+        repoOne.setToolsEnabled(false)
 
         val prefs = repoOne.preferences.first()
         assertEquals(ConnectionMode.PROXY, prefs.connectionMode)
@@ -84,6 +86,7 @@ class AgentPreferencesRepositoryTest {
         assertTrue(prefs.acknowledgedFreeTierPrivacy)
         assertEquals(ThinkingDepth.FAST, prefs.thinkingDepth)
         assertFalse(prefs.fallbackEnabled)
+        assertFalse(prefs.toolsEnabled)
     }
 
     @Test

@@ -75,6 +75,7 @@ class AgentPreferencesRepository(
             thinkingDepth = ThinkingDepth.fromName(prefs[KEY_THINKING_DEPTH]),
             fallbackEnabled = prefs[KEY_FALLBACK_ENABLED] ?: true,
             webSearchEnabled = prefs[KEY_WEB_SEARCH_ENABLED] ?: false,
+            toolsEnabled = prefs[KEY_TOOLS_ENABLED] ?: true,
             voiceAutoSpeakEnabled = prefs[KEY_VOICE_AUTO_SPEAK_ENABLED] ?: false,
             lowRamPreference = lowRamPref,
             acknowledgedFreeTierPrivacy = prefs[KEY_FREE_TIER_PRIVACY_ACK] ?: false,
@@ -136,6 +137,10 @@ class AgentPreferencesRepository(
         dataStore.edit { it[KEY_WEB_SEARCH_ENABLED] = enabled }
     }
 
+    suspend fun setToolsEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_TOOLS_ENABLED] = enabled }
+    }
+
     suspend fun setVoiceAutoSpeakEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_VOICE_AUTO_SPEAK_ENABLED] = enabled }
     }
@@ -166,6 +171,7 @@ class AgentPreferencesRepository(
         private val KEY_THINKING_DEPTH = stringPreferencesKey("thinking_depth")
         private val KEY_FALLBACK_ENABLED = booleanPreferencesKey("fallback_enabled")
         private val KEY_WEB_SEARCH_ENABLED = booleanPreferencesKey("web_search_enabled")
+        private val KEY_TOOLS_ENABLED = booleanPreferencesKey("tools_enabled")
         private val KEY_VOICE_AUTO_SPEAK_ENABLED = booleanPreferencesKey("voice_auto_speak_enabled")
         private val KEY_LOW_RAM_PREFERENCE = stringPreferencesKey("low_ram_preference")
         private val KEY_FREE_TIER_PRIVACY_ACK = booleanPreferencesKey("free_tier_privacy_ack")

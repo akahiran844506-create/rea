@@ -5,6 +5,7 @@ import com.rea.agent.model.AiProvider
 import com.rea.agent.model.ChatMessage
 import com.rea.agent.model.ThinkingStage
 import com.rea.agent.security.SecretMasker
+import com.rea.agent.tools.ToolCallInvocation
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -33,6 +34,10 @@ sealed interface StreamEvent {
     data class Started(val providerLabel: String, val modelId: String) : StreamEvent
     data class ThinkingActivity(val stage: ThinkingStage) : StreamEvent
     data class TextDelta(val chunk: String) : StreamEvent
+    data class ToolCallsRequested(
+        val calls: List<ToolCallInvocation>,
+        val assistantText: String,
+    ) : StreamEvent
     data class Completed(val providerLabel: String, val modelId: String) : StreamEvent
     data class Failed(val failure: StreamFailure) : StreamEvent
 }
@@ -43,6 +48,7 @@ interface StreamingChatClient {
         messages: List<ChatMessage>,
         preferences: AgentPreferences,
         maxContextMessages: Int,
+        turnContext: AgentTurnContext = AgentTurnContext(),
     ): Flow<StreamEvent>
 }
 
@@ -55,6 +61,7 @@ class OkHttpStreamingChatClient(
         messages: List<ChatMessage>,
         preferences: AgentPreferences,
         maxContextMessages: Int,
+        turnContext: AgentTurnContext,
     ): Flow<StreamEvent> = channelFlow {
         val providerLabel = when (target) {
             is ResolvedTransportTarget.DirectByok -> target.provider.displayName
@@ -72,6 +79,7 @@ class OkHttpStreamingChatClient(
             messages = messages,
             preferences = preferences,
             maxContextMessages = maxContextMessages,
+            turnContext = turnContext,
         )
         val requestBuilder = Request.Builder()
             .url(target.chatEndpointUrl)
@@ -103,6 +111,7 @@ class OkHttpStreamingChatClient(
         }
 
         var emittedVisible = false
+        val visibleTextBuffer = StringBuilder()
         try {
             send(StreamEvent.Started(providerLabel = providerLabel, modelId = target.modelId))
             send(
@@ -183,14 +192,19 @@ class OkHttpStreamingChatClient(
                             return true
                         }
                         is SseParsedFrame.Content -> {
-                            if (frame.thinkingActivity && !emittedVisible) {
-                                send(StreamEvent.ThinkingActivity(ThinkingStage.REASONING))
+                            if ((frame.thinkingActivity || frame.hasToolCallDelta) && !emittedVisible) {
+                                send(
+                                    StreamEvent.ThinkingActivity(
+                                        if (frame.hasToolCallDelta) ThinkingStage.THINKING_TOOLS else ThinkingStage.REASONING,
+                                    ),
+                                )
                             }
                             if (frame.visibleText.isNotEmpty()) {
                                 if (!emittedVisible) {
                                     send(StreamEvent.ThinkingActivity(ThinkingStage.DRAFTING))
                                 }
                                 emittedVisible = true
+                                visibleTextBuffer.append(frame.visibleText)
                                 send(StreamEvent.TextDelta(frame.visibleText))
                             }
                         }
@@ -228,10 +242,19 @@ class OkHttpStreamingChatClient(
                 val tail = parser.finish()
                 if (tail.visibleText.isNotEmpty()) {
                     emittedVisible = true
+                    visibleTextBuffer.append(tail.visibleText)
                     send(StreamEvent.TextDelta(tail.visibleText))
                 }
 
-                if (!emittedVisible) {
+                val requestedTools = parser.drainToolCalls()
+                if (requestedTools.isNotEmpty()) {
+                    send(
+                        StreamEvent.ToolCallsRequested(
+                            calls = requestedTools,
+                            assistantText = visibleTextBuffer.toString(),
+                        ),
+                    )
+                } else if (!emittedVisible) {
                     send(
                         StreamEvent.Failed(
                             StreamFailure(
