@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -210,11 +212,12 @@ class StreamingAndFallbackTest {
     @Test
     fun cancellingStreamImmediatelyCancelsOkHttpCall() = runBlocking {
         val firstChunkDelivered = CountDownLatch(1)
-        val callWasCanceled = AtomicBoolean(false)
+        val capturedCall = AtomicReference<Call?>(null)
         val cancellationThrown = AtomicBoolean(false)
 
         val httpClient = OkHttpClient.Builder().addInterceptor { chain ->
             val call = chain.call()
+            capturedCall.set(call)
             val body = object : ResponseBody() {
                 override fun contentType() = "text/event-stream".toMediaType()
                 override fun contentLength() = -1L
@@ -231,7 +234,6 @@ class StreamingAndFallbackTest {
                             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
                             while (System.nanoTime() < deadline) {
                                 if (call.isCanceled()) {
-                                    callWasCanceled.set(true)
                                     throw IOException("Canceled")
                                 }
                                 Thread.sleep(10)
@@ -276,7 +278,7 @@ class StreamingAndFallbackTest {
         job.cancel()
         job.join()
 
-        assertTrue(callWasCanceled.get())
+        assertTrue(capturedCall.get()?.isCanceled() == true)
         assertTrue(cancellationThrown.get())
     }
 
@@ -421,9 +423,10 @@ class StreamingAndFallbackTest {
         assertTrue(disabledEvents.last() is OrchestratorEvent.Failed)
 
         val cancelReady = CountDownLatch(1)
-        val orchestratorCallCanceled = AtomicBoolean(false)
+        val capturedOrchestratorCall = AtomicReference<Call?>(null)
         val cancelStream = OkHttpClient.Builder().addInterceptor { chain ->
             val call = chain.call()
+            capturedOrchestratorCall.set(call)
             val waitingSource = object : Source {
                 private var sent = false
                 override fun read(sink: Buffer, byteCount: Long): Long {
@@ -435,7 +438,6 @@ class StreamingAndFallbackTest {
                     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
                     while (System.nanoTime() < deadline) {
                         if (call.isCanceled()) {
-                            orchestratorCallCanceled.set(true)
                             throw IOException("Canceled")
                         }
                         Thread.sleep(10)
@@ -484,7 +486,7 @@ class StreamingAndFallbackTest {
         cancelJob.cancel()
         cancelJob.join()
         assertTrue(cancelCaught.get())
-        assertTrue(orchestratorCallCanceled.get())
+        assertTrue(capturedOrchestratorCall.get()?.isCanceled() == true)
         assertFalse(switchedAfterCancel.get())
     }
 }
