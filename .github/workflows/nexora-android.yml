@@ -10,6 +10,7 @@ on:
       - "android-app/**"
       - ".github/workflows/nexora-android.yml"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

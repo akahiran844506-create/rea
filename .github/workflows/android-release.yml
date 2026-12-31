@@ -24,6 +24,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build-nexora-apk:
+    name: Build NEXORA debug APK
+    uses: ./.github/workflows/nexora-android.yml
+    permissions:
+      contents: read
+
   build-android-apk:
     name: Build Debug APK
     runs-on: ubuntu-latest
