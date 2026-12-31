@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "StreamTube"
 include(":app")
+include(":nexora")
